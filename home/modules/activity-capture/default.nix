@@ -6,6 +6,8 @@
 }:
 let
   isMac = pkgs.stdenv.hostPlatform.isDarwin;
+  appPath = "${config.home.homeDirectory}/Applications/Activity Capture.app";
+  appExecutable = "${appPath}/Contents/MacOS/activity-capture";
   python = pkgs.python3.withPackages (
     ps:
     [
@@ -50,13 +52,100 @@ let
       idleWatch
       pkgs.systemd
     ];
-    text = ''
-      exec ${python}/bin/python3 ${./capture.py} "$@"
+    text =
+      if isMac then
+        ''
+          if [[ ! -x ${lib.escapeShellArg appExecutable} ]]; then
+            echo "Activity Capture.app is missing; activate the Home Manager configuration first." >&2
+            exit 1
+          fi
+          if [[ "''${1:-}" == permissions ]]; then
+            exec /usr/bin/open -W -n ${lib.escapeShellArg appPath} --args permissions
+          fi
+          exec ${lib.escapeShellArg appExecutable} "$@"
+        ''
+      else
+        ''
+          exec ${python}/bin/python3 ${./capture.py} "$@"
+        '';
+  };
+  macApp = pkgs.stdenv.mkDerivation {
+    pname = "activity-capture-app";
+    version = "1";
+    dontUnpack = true;
+    buildPhase = ''
+      runHook preBuild
+      $CC -Wall -Wextra -Werror ${./macos-main.c} -o activity-capture \
+        -DPYTHON_HOME='"${pkgs.python3}"' \
+        -DPYTHON_ENV='"${python}"' \
+        -DPYTHON_PACKAGES='"${python}/${pkgs.python3.sitePackages}"' \
+        -DPYTHON_LIBRARY='"${pkgs.python3}/lib/libpython${pkgs.python3.pythonVersion}.dylib"' \
+        -DCAPTURE_PATH='"${
+          lib.makeBinPath [
+            pkgs.ffmpeg
+            pkgs.openssh
+            pkgs.rsync
+          ]
+        }:/usr/bin:/bin:/usr/sbin:/sbin"'
+      runHook postBuild
+    '';
+    installPhase = ''
+      runHook preInstall
+      app="$out/Activity Capture.app/Contents"
+      mkdir -p "$app/MacOS" "$app/Resources"
+      cp activity-capture "$app/MacOS/"
+      cp ${./capture.py} "$app/Resources/capture.py"
+      cp ${./macos-info.plist} "$app/Info.plist"
+      runHook postInstall
     '';
   };
+  installMacApp = pkgs.writeShellApplication {
+    name = "activity-capture-install-app";
+    text = ''
+      exec ${python}/bin/python3 ${./macos-install.py} \
+        ${lib.escapeShellArg "${macApp}/Activity Capture.app"} \
+        ${lib.escapeShellArg appPath} ${pkgs.openssl}/bin/openssl
+    '';
+  };
+  macAgent = pkgs.writeText "local.activity-capture.plist" (
+    lib.generators.toPlist { escape = true; } {
+      Label = "local.activity-capture";
+      ProgramArguments = [
+        appExecutable
+        "run"
+      ];
+      RunAtLoad = true;
+      KeepAlive = true;
+      LimitLoadToSessionType = "Aqua";
+      ProcessType = "Background";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/activity-capture.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/activity-capture.log";
+    }
+  );
 in
 {
-  home.packages = [ capture ];
+  home.packages = [ capture ] ++ lib.optionals isMac [ installMacApp ];
+
+  home.activation.installActivityCaptureApp = lib.mkIf isMac (
+    lib.hm.dag.entryBetween [ "setupLaunchAgents" ] [ "writeBoundary" ] ''
+      run ${installMacApp}/bin/activity-capture-install-app
+    ''
+  );
+  # Home Manager's launchd module always inserts a shell launcher. Install this
+  # plist directly so the signed Mach-O app is the first process launchd starts.
+  home.activation.restartActivityCaptureApp = lib.mkIf isMac (
+    lib.hm.dag.entryAfter [ "setupLaunchAgents" "installActivityCaptureApp" ] ''
+      if [[ -z "''${DRY_RUN_CMD:-}" ]]; then
+        activity_capture_domain="gui/$(id -u)"
+        if /bin/launchctl print "$activity_capture_domain/local.activity-capture" >/dev/null 2>&1; then
+          /bin/launchctl bootout "$activity_capture_domain/local.activity-capture"
+        fi
+        mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+        install -m 644 ${macAgent} "$HOME/Library/LaunchAgents/local.activity-capture.plist"
+        /bin/launchctl bootstrap "$activity_capture_domain" "$HOME/Library/LaunchAgents/local.activity-capture.plist"
+      fi
+    ''
+  );
 
   xdg.configFile."activity-capture/defaults.json".text = builtins.toJSON {
     interval_seconds = 900;
@@ -66,7 +155,11 @@ in
     video_size = "640x480";
     input_format = if isMac then null else "yuyv422";
     framerate = if isMac then 30 else 15;
-    remote = "paranas@192.168.1.215";
+    remote = "paranas@paranas";
+    fallback_remotes = [
+      "paranas@100.64.0.3"
+      "paranas@192.168.1.215"
+    ];
     remote_path = "/storage/activity-captures/${if isMac then "taha-mac" else "taha-pc"}";
     identity_file = "~/.ssh/activity_capture_ed25519";
   };
@@ -89,19 +182,4 @@ in
     Install.WantedBy = [ "graphical-session.target" ];
   };
 
-  launchd.agents.activity-capture = lib.mkIf isMac {
-    enable = true;
-    config = {
-      ProgramArguments = [
-        "${capture}/bin/activity-capture"
-        "run"
-      ];
-      RunAtLoad = true;
-      KeepAlive = true;
-      LimitLoadToSessionType = "Aqua";
-      ProcessType = "Background";
-      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/activity-capture.log";
-      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/activity-capture.log";
-    };
-  };
 }

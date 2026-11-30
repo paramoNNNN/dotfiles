@@ -1,5 +1,6 @@
 """Offline tests: no screen, camera, SSH connection or desktop session is used."""
 import importlib.util
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 import subprocess
@@ -35,6 +36,9 @@ class CaptureTests(unittest.TestCase):
         quartz.CGEventSourceSecondsSinceLastEventType.return_value = 20
         quartz.CGPreflightScreenCaptureAccess.return_value = False
         self.assertFalse(capture.allowed(session))
+        self.assertIn("Screen Recording permission missing", session.blocked_reason())
+        quartz.CGSessionCopyCurrentDictionary.return_value = {"console": True, "CGSSessionScreenIsLocked": True}
+        self.assertEqual(session.blocked_reason(), "screen is locked")
 
     def test_lock_idle_unknown_and_dead_watcher_fail_closed(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -160,6 +164,42 @@ class CaptureTests(unittest.TestCase):
                 self.assertIn("--remove-source-files", command)
                 self.assertIn("StrictHostKeyChecking=yes", command[command.index("-e") + 1])
             self.assertTrue((pair / "screen.jpg").exists())
+
+    def test_upload_falls_back_in_order_and_stops_after_success(self):
+        remotes = ["paranas@paranas", "paranas@100.64.0.3", "paranas@192.168.1.215"]
+        for failures in range(4):
+            with self.subTest(failures=failures), tempfile.TemporaryDirectory() as directory:
+                queue = Path(directory)
+                photo = queue / "capture.jpg"
+                photo.write_bytes(b"queued photo")
+                cfg = {"remote": remotes[0], "fallback_remotes": remotes[1:],
+                       "remote_path": "/storage/activity-captures/taha-mac",
+                       "identity_file": "~/.ssh/activity_capture_ed25519"}
+                outcomes = [subprocess.TimeoutExpired("rsync", 180),
+                            subprocess.CalledProcessError(255, "rsync"), OSError("unreachable")][:failures]
+                if failures < 3:
+                    outcomes.append(Mock(returncode=0))
+                with patch.object(capture, "QUEUE", queue), \
+                     patch.object(capture.subprocess, "run", side_effect=outcomes) as run:
+                    capture.upload(cfg)
+                destinations = [call.args[0][-1] for call in run.call_args_list]
+                expected = [f"{remote}:{cfg['remote_path']}/" for remote in remotes[:min(failures + 1, 3)]]
+                self.assertEqual(destinations, expected)
+                # The caller never deletes a photo; only successful rsync may do so.
+                self.assertEqual(photo.read_bytes(), b"queued photo")
+
+    def test_settings_rejects_invalid_fallback_destinations(self):
+        base = {"interval_seconds": 900, "idle_seconds": 300, "max_queue_bytes": 1024,
+                "remote": "paranas@paranas", "remote_path": "/storage/activity-captures/taha-mac"}
+        with tempfile.TemporaryDirectory() as directory, patch.object(capture, "CONFIG", Path(directory)):
+            defaults = Path(directory) / "defaults.json"
+            defaults.write_text(json.dumps(base))
+            self.assertEqual(capture.settings()["remote"], "paranas@paranas")
+            for invalid in ("paranas@100.64.0.3", None, [None], ["-oProxyCommand=bad"], ["user@host;bad"]):
+                with self.subTest(invalid=invalid):
+                    defaults.write_text(json.dumps({**base, "fallback_remotes": invalid}))
+                    with self.assertRaises(ValueError):
+                        capture.settings()
 
 
 if __name__ == "__main__":

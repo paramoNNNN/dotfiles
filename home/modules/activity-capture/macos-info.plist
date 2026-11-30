@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>local.activity-capture</string>
+  <key>CFBundleName</key><string>Activity Capture</string>
+  <key>CFBundleExecutable</key><string>activity-capture</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSUIElement</key><true/>
+  <key>NSCameraUsageDescription</key><string>Archive webcam snapshots while your desktop session is active.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>Archive screen snapshots while your desktop session is active.</string>
+  <key>NSCameraUseContinuityCameraDeviceType</key><true/>
+</dict>
+</plist>

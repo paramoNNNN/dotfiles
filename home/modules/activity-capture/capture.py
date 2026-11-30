@@ -37,20 +37,27 @@ class MacSession:
         return None
 
     def allowed(self):
+        return self.blocked_reason() is None
+
+    def blocked_reason(self):
         try:
             q = self.quartz
             session = q.CGSessionCopyCurrentDictionary()
             if not session or not session.get(q.kCGSessionOnConsoleKey, False):
-                return False
+                return "no active console session"
             # macOS omits the lock key in a clean unlocked console session.
             locked = session.get("CGSSessionScreenIsLocked", False)
             if locked != False:
-                return False
+                return "screen is locked"
             idle = q.CGEventSourceSecondsSinceLastEventType(q.kCGEventSourceStateHIDSystemState,
                                                           q.kCGAnyInputEventType)
-            return 0 <= idle < self.idle_seconds and bool(q.CGPreflightScreenCaptureAccess())
-        except (OSError, ValueError, AttributeError):
-            return False
+            if not 0 <= idle < self.idle_seconds:
+                return f"session idle ({idle:.0f}s; limit {self.idle_seconds}s)"
+            if not q.CGPreflightScreenCaptureAccess():
+                return "Screen Recording permission missing for the capture app"
+            return None
+        except (OSError, ValueError, AttributeError) as error:
+            return f"session check failed: {error}"
 
 
 def settings():
@@ -62,8 +69,12 @@ def settings():
         if not isinstance(cfg[key], int) or isinstance(cfg[key], bool) or cfg[key] <= 0:
             raise ValueError(f"{key} must be a positive integer")
     # Both values become rsync remote-shell arguments. Only permit simple destinations.
-    if not re.fullmatch(r"[\w.-]+@[\w.-]+", cfg["remote"], flags=re.ASCII):
-        raise ValueError("remote must be user@hostname (or user@IPv4)")
+    fallbacks = cfg.get("fallback_remotes", [])
+    if not isinstance(fallbacks, list):
+        raise ValueError("fallback_remotes must be a list of user@hostname destinations")
+    for remote in [cfg["remote"], *fallbacks]:
+        if not isinstance(remote, str) or not re.fullmatch(r"[\w.-]+@[\w.-]+", remote, flags=re.ASCII):
+            raise ValueError("each remote must be user@hostname (or user@IPv4)")
     if not re.fullmatch(r"/[\w./-]+", cfg["remote_path"], flags=re.ASCII):
         raise ValueError("remote_path must be an absolute path without spaces")
     return cfg
@@ -174,7 +185,8 @@ def compose_capture(images, target, captured_at):
 
 def capture_cycle(cfg, watcher):
     if not allowed(watcher):
-        log("Capture skipped: session locked, idle, or unavailable.")
+        reason = watcher.blocked_reason() if isinstance(watcher, MacSession) else "session locked, idle, or unavailable"
+        log(f"Capture skipped: {reason}.")
         return
     if queue_size() >= cfg["max_queue_bytes"]:
         log("Capture paused: local queue is full; waiting for an upload.")
@@ -228,22 +240,27 @@ def upload(cfg):
            "-oConnectTimeout=10", "-oServerAliveInterval=15", "-oServerAliveCountMax=2",
            "-oIdentityAgent=none", "-oIdentitiesOnly=yes", "-i",
            str(Path(cfg["identity_file"]).expanduser())]
-    try:
-        # rsync uses SSH, retries interrupted files and removes only acknowledged files.
-        subprocess.run(
-            ["rsync", "-rt", "--perms", "--remove-source-files", "--chmod=D2750,F640", "--timeout=60",
-             "-e", shlex.join(ssh), f"{QUEUE}/", f"{cfg['remote']}:{cfg['remote_path']}/"],
-            check=True, timeout=180,
-        )
-        log("Upload completed; acknowledged files removed from the local queue.")
-    except (OSError, subprocess.SubprocessError) as error:
-        log(f"Upload incomplete ({type(error).__name__}); queued files will be retried.")
+    remotes = list(dict.fromkeys([cfg["remote"], *cfg.get("fallback_remotes", [])]))
+    for remote in remotes:
+        try:
+            # All destinations address the same archive. rsync removes only acknowledged files.
+            subprocess.run(
+                ["rsync", "-rt", "--perms", "--remove-source-files", "--chmod=D2750,F640", "--timeout=60",
+                 "-e", shlex.join(ssh), f"{QUEUE}/", f"{remote}:{cfg['remote_path']}/"],
+                check=True, timeout=180,
+            )
+            log(f"Upload completed via {remote}; acknowledged files removed from the local queue.")
+            break
+        except (OSError, subprocess.SubprocessError) as error:
+            log(f"Upload via {remote} incomplete ({type(error).__name__}).")
+    else:
+        log("All upload destinations failed; queued files will be retried.")
     for directory in sorted(QUEUE.rglob("*"), key=lambda path: len(path.parts), reverse=True):
         if directory.is_dir() and not any(directory.iterdir()):
             directory.rmdir()
 
 
-def run(cfg):
+def run(cfg, once=False):
     os.umask(0o077)
     for directory in (STATE, QUEUE, RUNTIME):
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -267,6 +284,10 @@ def run(cfg):
         next_capture = time.monotonic() + max(cfg["interval_seconds"], cfg["idle_seconds"])
         next_upload = time.monotonic()
         try:
+            if once:
+                capture_cycle(cfg, watcher)
+                upload(cfg)
+                return
             while True:
                 if watcher.poll() is not None:
                     raise RuntimeError("Idle watcher exited; refusing further captures")
@@ -294,9 +315,17 @@ def run(cfg):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["run", "start", "stop", "status", "permissions", "devices"])
+    parser.add_argument("command", choices=["run", "once", "check", "start", "stop", "status", "permissions", "devices"])
     args = parser.parse_args()
-    if args.command == "permissions":
+    if args.command == "check":
+        if platform.system() != "Darwin":
+            parser.error("check is currently macOS-only")
+        import AVFoundation
+        session = MacSession(settings())
+        print("Capture gate:", session.blocked_reason() or "ready")
+        print("Screen Recording:", bool(session.quartz.CGPreflightScreenCaptureAccess()))
+        print("Camera authorization:", AVFoundation.AVCaptureDevice.authorizationStatusForMediaType_(AVFoundation.AVMediaTypeVideo))
+    elif args.command == "permissions":
         if platform.system() != "Darwin":
             parser.error("permissions is only needed on macOS")
         import Quartz
@@ -315,10 +344,10 @@ def main():
         subprocess.run(["ffmpeg", "-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", ""])
     elif args.command in ("start", "stop", "status"):
         if platform.system() == "Darwin":
-            label = f"gui/{os.getuid()}/org.nix-community.home.activity-capture"
+            label = f"gui/{os.getuid()}/local.activity-capture"
             command = {"start": ["kickstart", label], "stop": ["bootout", label], "status": ["print", label]}[args.command]
             if args.command == "start":
-                plist = Path.home() / "Library/LaunchAgents/org.nix-community.home.activity-capture.plist"
+                plist = Path.home() / "Library/LaunchAgents/local.activity-capture.plist"
                 subprocess.run(["/bin/launchctl", "bootstrap", f"gui/{os.getuid()}", str(plist)], check=False, capture_output=True)
             raise SystemExit(subprocess.run(["/bin/launchctl", *command]).returncode)
         raise SystemExit(subprocess.run(["systemctl", "--user", args.command, "activity-capture.service"]).returncode)
@@ -327,7 +356,7 @@ def main():
         def terminate(signum, frame):
             raise SystemExit(0)
         signal.signal(signal.SIGTERM, terminate)
-        run(settings())
+        run(settings(), once=args.command == "once")
 
 
 if __name__ == "__main__":
