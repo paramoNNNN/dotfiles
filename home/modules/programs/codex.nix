@@ -41,6 +41,8 @@ let
   migrationPython = pkgs.python313.withPackages (ps: [ ps.tomlkit ]);
 in
 {
+  home.file.".agents/skills/guideme/SKILL.md".source = ./codex-skills/guideme/SKILL.md;
+
   # Mutable config merging retains old keys, so retire the previous env lookup.
   home.activation.codexAffineAuthMigration =
     lib.hm.dag.entryBetween [ "codexMutableSettings" ] [ "writeBoundary" ]
@@ -121,6 +123,9 @@ in
           # Explicitly clear the old allowlist in Codex's mutable settings.
           env_vars = [ ];
         };
+      }
+      // lib.optionalAttrs (private.codex ? itsaplanUrl) {
+        itsaplan.url = private.codex.itsaplanUrl;
       };
     };
 

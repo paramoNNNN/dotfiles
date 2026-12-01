@@ -7,6 +7,7 @@
     "sentryHost": "sentry.example.com",
     "gitlabUrl": "https://gitlab.example.com/api/v4/mcp",
     "affineUrl": "https://affine.example.com/api/workspaces/WORKSPACE_ID/mcp",
+    "itsaplanUrl": "https://plan.example.com/api/mcp",
     "planeBaseUrl": "https://plane.example.com",
     "planeWorkspaceSlug": "example"
   }
