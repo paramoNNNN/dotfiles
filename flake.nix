@@ -79,12 +79,16 @@
     let
       inherit (self) outputs;
 
-      # Git flakes omit ignored files. Use --flake "path:$PWD#paranas" locally.
+      # Git flakes omit private.json. With --impure, read it from the checkout.
+      workingDirectory = builtins.getEnv "PWD";
+      localPrivateFile = workingDirectory + "/private.json";
       private =
         if builtins.pathExists ./private.json then
           builtins.fromJSON (builtins.readFile ./private.json)
+        else if workingDirectory != "" && builtins.pathExists localPrivateFile then
+          builtins.fromJSON (builtins.readFile localPrivateFile)
         else
-          throw "Missing private.json: copy private.example.json, fill it in, and use a path: flake (see docs/privacy.md).";
+          throw "Missing private.json: fill in a copy of private.example.json, then run the build from the checkout with --impure.";
 
       # Define user configurations
       users = {

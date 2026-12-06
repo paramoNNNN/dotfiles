@@ -11,10 +11,18 @@ PluginComponent {
 
     property var profiles: []
     property string profileError: ""
-    property string pendingProfileId: ""
+    property bool bothAvailable: false
+    property bool secondaryRunning: false
+    property string loginUrl: ""
+    readonly property string secondaryUnit: "carbauto-tailnet.service"
+    readonly property string bothLabel: "Both (Paranas + Carbauto)"
+    readonly property string resumePrefs: JSON.stringify({ WantRunning: true, WantRunningSet: true })
 
     readonly property var selectedProfile: profiles.find(profile => profile.selected) || null
+    readonly property var paranasProfile: profiles.find(profile => profile.tailnet === "hs.paranas.ir") || null
     readonly property string selectedLabel: {
+        if (secondaryRunning)
+            return bothLabel;
         if (!selectedProfile)
             return TailscaleService.connected ? TailscaleService.tailnetName : "Disconnected";
         return selectedProfile.nickname || selectedProfile.account || selectedProfile.tailnet;
@@ -27,13 +35,17 @@ PluginComponent {
     ccWidgetIcon: "device_hub"
     ccWidgetPrimaryText: "Tailscale"
     ccWidgetSecondaryText: profileError.length > 0 ? "Account access unavailable" : selectedLabel
-    ccWidgetIsActive: TailscaleService.connected
+    ccWidgetIsActive: TailscaleService.connected || secondaryRunning
 
     onCcWidgetToggled: {
-        if (!TailscaleService.available)
+        if (!TailscaleService.available || switchProcess.running)
             return;
-        if (TailscaleService.connected)
+        if (secondaryRunning)
+            runConnectionCommand(["sh", "-c", 'systemctl stop "$1" && tailscale down', "disconnect", secondaryUnit]);
+        else if (TailscaleService.connected)
             TailscaleService.disconnectTailscale(null);
+        else if (selectedProfile)
+            runConnectionCommand(["tailscale", "debug", "localapi", "PATCH", "/localapi/v0/prefs", resumePrefs]);
         else
             TailscaleService.connectTailscale(null);
     }
@@ -41,6 +53,8 @@ PluginComponent {
     function refreshProfiles() {
         if (!profilesProcess.running)
             profilesProcess.running = true;
+        if (!secondaryProcess.running)
+            secondaryProcess.running = true;
     }
 
     function parseProfiles(output) {
@@ -54,12 +68,43 @@ PluginComponent {
         }
     }
 
-    function switchProfile(profileId) {
-        if (!profileId || switchProcess.running)
+    function runConnectionCommand(command) {
+        if (switchProcess.running)
             return;
-        pendingProfileId = profileId;
-        switchProcess.command = ["tailscale", "switch", profileId];
+        switchProcess.command = command;
         switchProcess.running = true;
+    }
+
+    function connectBoth() {
+        if (!paranasProfile)
+            return;
+        // Resume the saved profile without applying the CLI's default control server.
+        runConnectionCommand(["sh", "-c",
+            'tailscale switch "$1" && tailscale debug localapi PATCH /localapi/v0/prefs "$2" && systemctl start "$3"',
+            "connect-both", paranasProfile.id, resumePrefs, secondaryUnit]);
+    }
+
+    Process {
+        id: secondaryProcess
+        command: ["systemctl", "show", "-p", "LoadState", "-p", "ActiveState", root.secondaryUnit]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.bothAvailable = text.includes("LoadState=loaded");
+                root.secondaryRunning = /^ActiveState=(active|activating)$/m.test(text);
+                if (root.secondaryRunning)
+                    loginProcess.running = true;
+                else
+                    root.loginUrl = "";
+            }
+        }
+    }
+
+    Process {
+        id: loginProcess
+        command: ["cat", "/run/carbauto-tailnet/login-url"]
+        stdout: StdioCollector {
+            onStreamFinished: root.loginUrl = text.trim()
+        }
     }
 
     Process {
@@ -84,17 +129,14 @@ PluginComponent {
 
         stdout: StdioCollector {}
         stderr: StdioCollector {
-            onStreamFinished: {
-                const message = text.trim();
-                if (message.length > 0)
-                    ToastService.showError("Tailscale account switch failed", message);
-            }
+            id: connectionErrors
         }
 
         onExited: exitCode => {
             if (exitCode === 0)
-                ToastService.showInfo("Tailscale", "Account switched");
-            pendingProfileId = "";
+                root.loginUrl = "";
+            else
+                ToastService.showError("Tailscale connection change failed", connectionErrors.text.trim());
             refreshProfiles();
             TailscaleService.refresh(null);
         }
@@ -123,7 +165,7 @@ PluginComponent {
                 spacing: Theme.spacingS
 
                 StyledText {
-                    text: TailscaleService.connected ? "Connected" : "Disconnected"
+                    text: root.secondaryRunning ? root.bothLabel : TailscaleService.connected ? "Connected" : "Disconnected"
                     color: Theme.surfaceText
                     font.pixelSize: Theme.fontSizeLarge
                     font.weight: Font.Medium
@@ -143,12 +185,31 @@ PluginComponent {
                     text: "Account"
                     enabled: root.profiles.length > 0 && !switchProcess.running
                     currentValue: root.selectedLabel
-                    options: root.profiles.map(profile => profile.nickname || profile.account || profile.tailnet)
-                    onValueChanged: value => {
-                        const profile = root.profiles.find(item => (item.nickname || item.account || item.tailnet) === value);
-                        if (profile && !profile.selected)
-                            root.switchProfile(profile.id);
+                    options: {
+                        const accounts = root.profiles.map(profile => profile.nickname || profile.account || profile.tailnet);
+                        return root.bothAvailable && root.paranasProfile ? accounts.concat([root.bothLabel]) : accounts;
                     }
+                    onValueChanged: value => {
+                        if (value === root.bothLabel) {
+                            root.connectBoth();
+                            return;
+                        }
+                        const profile = root.profiles.find(item => (item.nickname || item.account || item.tailnet) === value);
+                        if (!profile)
+                            return;
+                        if (root.secondaryRunning)
+                            root.runConnectionCommand(["sh", "-c",
+                                'systemctl stop "$1" && tailscale switch "$2"',
+                                "switch-account", root.secondaryUnit, profile.id]);
+                        else if (!profile.selected)
+                            root.runConnectionCommand(["tailscale", "switch", profile.id]);
+                    }
+                }
+
+                DankButton {
+                    visible: root.secondaryRunning && root.loginUrl.startsWith("https://vpn.k8s.carbauto.ir/")
+                    text: "Sign in to Carbauto"
+                    onClicked: Qt.openUrlExternally(root.loginUrl)
                 }
 
                 StyledText {
