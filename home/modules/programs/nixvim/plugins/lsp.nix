@@ -119,15 +119,38 @@
         tsgo = {
           enable = true;
           package = pkgs.typescript;
-          cmd = [ "${pkgs.typescript}/bin/tsc" "--lsp" "--stdio" ];
+          cmd = [
+            "${pkgs.typescript}/bin/tsc"
+            "--lsp"
+            "--stdio"
+          ];
         };
         # ts_ls.enable = true;
         nil_ls.enable = true;
         cssls.enable = true;
         html.enable = true;
-        tailwindcss.enable = true;
+        tailwindcss = {
+          enable = true;
+          package = pkgs.tailwindcss-language-server;
+        };
         jsonls.enable = true;
-        astro.enable = true;
+        astro = {
+          enable = true;
+          package = pkgs.astro-language-server;
+          cmd = [
+            "${pkgs.astro-language-server}/bin/astro-ls"
+            "--stdio"
+          ];
+          extraOptions.before_init.__raw = ''
+            function(_, config)
+              local tsdk = require("lspconfig.util").get_typescript_server_path(config.root_dir)
+              if vim.fn.filereadable(tsdk .. "/typescript.js") == 0 then
+                tsdk = "${pkgs.typescript_5}/lib/node_modules/typescript/lib"
+              end
+              config.init_options.typescript.tsdk = tsdk
+            end
+          '';
+        };
         dockerls.enable = true;
         yamlls.enable = true;
         biome = {
