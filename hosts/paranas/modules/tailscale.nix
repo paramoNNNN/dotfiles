@@ -166,6 +166,9 @@ in
     openFirewall = true;
   };
 
+  # Resolve the local Headscale and DERP endpoint before tailnet DNS is available.
+  networking.hosts."192.168.1.215" = [ "hs.${private.domain}" ];
+
   networking.firewall = {
     allowedTCPPorts = [ 8080 ];
     allowedUDPPorts = [ 3478 ];

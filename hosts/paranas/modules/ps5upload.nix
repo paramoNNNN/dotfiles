@@ -23,6 +23,7 @@ in
       DOCKER_HOST = "unix://%t/docker.sock";
       PS5_ADDR = ps5Address;
       PS5UPLOAD_PKG_HOST_IP = hostAddress;
+      PS5UPLOAD_ALLOW_HOST = "ps5.${private.domain}";
       PS5UPLOAD_ALLOW_IP = "192.168.1.0/24,100.64.0.0/10,fd7a:115c:a1e0::/48";
       PS5UPLOAD_BROWSE_ROOTS = "/games,/output,/hdd-ps5";
     };
@@ -40,6 +41,7 @@ in
         --network host \
         --env PS5_ADDR --env PS5UPLOAD_PKG_HOST_IP \
         --env PS5UPLOAD_ALLOW_IP --env PS5UPLOAD_BROWSE_ROOTS \
+        --env PS5UPLOAD_ALLOW_HOST \
         --volume ps5upload-data:/data \
         --mount type=bind,source=/storage/share/PS5,target=/games,readonly \
         --mount "type=bind,source=${outputDirectory},target=/output" \

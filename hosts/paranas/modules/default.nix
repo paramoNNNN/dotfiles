@@ -20,6 +20,7 @@
     ./home-controls.nix
     ./ps5upload.nix
     ./readeck.nix
+    ./freshrss.nix
     ./forgejo.nix
     ./syncthing.nix
     ./clipboard.nix

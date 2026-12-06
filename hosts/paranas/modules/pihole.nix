@@ -33,7 +33,10 @@ in
         ];
         # Bind explicit addresses so resolved keeps 127.0.0.53/54:53.
         listeningMode = "NONE";
-        hosts = [ "${lanAddress} pi.${private.domain}" ];
+        hosts = [
+          "${lanAddress} pi.${private.domain}"
+          "${lanAddress} rss.${private.domain}"
+        ];
       };
       misc.dnsmasq_lines = [
         "bind-dynamic"
