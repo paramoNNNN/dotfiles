@@ -5,6 +5,7 @@
     ./cmp.nix
     ./conform.nix
     ./gitsigns.nix
+    ./hardtime.nix
     ./icons.nix
     ./lazydocker.nix
     ./lazygit.nix
