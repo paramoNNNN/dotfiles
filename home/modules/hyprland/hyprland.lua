@@ -13,6 +13,9 @@ hl.monitor({
 })
 
 hl.config({
+	render = {
+		cm_auto_hdr = 0,
+	},
 	xwayland = {
 		force_zero_scaling = true,
 	},
@@ -61,13 +64,13 @@ hl.config({
 		sensitivity = 0,
 		touchpad = {
 			natural_scroll = true,
-			scroll_factor = 0.25,
+			scroll_factor = 0.0825,
 			clickfinger_behavior = true,
 			tap_to_click = false,
 		},
 	},
 	gestures = {
-		workspace_swipe_distance = 600,
+		workspace_swipe_distance = 720,
 		workspace_swipe_min_speed_to_force = 2,
 	},
 })
