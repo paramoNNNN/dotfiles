@@ -22,36 +22,38 @@ in
   imports = [ inputs.headscale.nixosModules.default ];
 
   services.headscale = {
-    # Headscale 0.29 does not expose Tailscale's UseWithExitNode DNS flag.
+    # Keep the package at the module's revision for its `headscale check` commands.
+    # Headscale does not expose Tailscale's UseWithExitNode DNS flag.
     # Opt only this router into it; keep the rest of the resolver policy intact.
-    package = pkgs.headscale.overrideAttrs (old: {
-      postPatch = (old.postPatch or "") + ''
-        substituteInPlace hscontrol/types/config.go \
-          --replace-fail 'Addr: nsStr,' 'Addr: nsStr, UseWithExitNode: nsStr == "100.64.0.8",'
-        cat > hscontrol/types/openwrt_dns_test.go <<'EOF'
-        package types
-        import "testing"
-        func TestOpenWrtExitNodeDNS(t *testing.T) {
-          var d DNSConfig
-          d.Nameservers.Global = []string{"100.64.0.8", "1.1.1.1"}
-          resolvers := d.globalResolvers()
-          if len(resolvers) != 2 || resolvers[0].Addr != "100.64.0.8" || !resolvers[0].UseWithExitNode || resolvers[1].UseWithExitNode {
-            t.Fatalf("unexpected exit-node DNS resolver policy: %+v", resolvers)
-          }
-        }
-        EOF
-      '';
-      checkPhase = ''
-        runHook preCheck
-        go test -trimpath=false -mod=vendor -short ./hscontrol/types -run '^TestOpenWrtExitNodeDNS$'
-        runHook postCheck
-      '';
-    });
+    package =
+      inputs.headscale.packages.${pkgs.stdenv.hostPlatform.system}.headscale.overrideAttrs
+        (old: {
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace hscontrol/types/config.go \
+              --replace-fail 'Resolver{Addr: ns}' 'Resolver{Addr: ns, UseWithExitNode: ns == "100.64.0.8"}'
+            cat > hscontrol/types/openwrt_dns_test.go <<'EOF'
+            package types
+            import "testing"
+            func TestOpenWrtExitNodeDNS(t *testing.T) {
+              var d DNSConfig
+              d.Nameservers.Global = []string{"100.64.0.8", "1.1.1.1"}
+              resolvers := d.globalResolvers()
+              if len(resolvers) != 2 || resolvers[0].Addr != "100.64.0.8" || !resolvers[0].UseWithExitNode || resolvers[1].UseWithExitNode {
+                t.Fatalf("unexpected exit-node DNS resolver policy: %+v", resolvers)
+              }
+            }
+            EOF
+          '';
+          checkPhase = ''
+            runHook preCheck
+            go test -trimpath=false -mod=vendor -short ./hscontrol/types -run '^TestOpenWrtExitNodeDNS$'
+            runHook postCheck
+          '';
+        });
     enable = true;
-    address = "0.0.0.0";
-    port = 8080;
 
     settings = {
+      listen_addr = "0.0.0.0:8080";
       server_url = "https://hs.${private.domain}";
 
       policy = {

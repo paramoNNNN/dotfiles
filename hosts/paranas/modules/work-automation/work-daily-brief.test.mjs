@@ -3,15 +3,14 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { collectSources, makeClient, reportWindow, selectCycle, writeBrief } from './work-daily-brief.mjs';
+import { collectSources, makeClient, reportWindow, writeBrief } from './work-daily-brief.mjs';
 import { renderBrief } from './render-brief.mjs';
 
 const window = reportWindow(new Date('2026-10-15T03:15:00Z'));
 const config = {
   GITLAB_BASE_URL: 'https://gitlab.test', GITLAB_PROJECT_ID: 'group/project', GITLAB_API_TOKEN: 'gitlab-secret',
-  PLANE_BASE_URL: 'https://plane.test', PLANE_WORKSPACE_SLUG: 'work', PLANE_API_KEY: 'plane-secret',
 };
-const privateConfig = { reportTitle: 'Work', planeBaseUrl: config.PLANE_BASE_URL, planeWorkspaceSlug: 'work', gitlabProjectWebUrl: 'https://gitlab.test/project' };
+const privateConfig = { reportTitle: 'Work', gitlabProjectWebUrl: 'https://gitlab.test/project' };
 const reply = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
 
 test('report dates follow Tehran midnight, including year rollover', () => {
@@ -21,14 +20,11 @@ test('report dates follow Tehran midnight, including year rollover', () => {
   assert.equal(reportWindow(new Date('2027-01-01T03:15:00Z')).reportDate, '2026-12-31');
 });
 
-test('GitLab and Plane pagination retain every page and reject looping cursors', async () => {
+test('GitLab pagination retains every page and rejects looping page numbers', async () => {
   const gitlab = makeClient('https://gitlab.test', {}, 'gitlab', async url =>
     url.searchParams.get('page') === '1' ? reply([{ id: 1 }], 200, { 'x-next-page': '2' }) : reply([{ id: 2 }]));
   assert.deepEqual(await gitlab('items'), [{ id: 1 }, { id: 2 }]);
-  const plane = makeClient('https://plane.test', {}, 'plane', async url =>
-    !url.searchParams.has('cursor') ? reply({ results: [{ id: 1 }], next_cursor: 'next', next_page_results: true }) : reply({ results: [{ id: 2 }], next_page_results: false }));
-  assert.deepEqual(await plane('items'), [{ id: 1 }, { id: 2 }]);
-  const loop = makeClient('https://plane.test', {}, 'plane', async () => reply({ results: [], next_cursor: 'same', next_page_results: true }));
+  const loop = makeClient('https://gitlab.test', {}, 'gitlab', async () => reply([], 200, { 'x-next-page': '1' }));
   await assert.rejects(loop('items'), /repeated pagination cursor/);
 });
 
@@ -52,11 +48,11 @@ test('GitLab project URLs accept numeric, raw, and n8n-encoded project IDs', asy
   }
 });
 
-test('empty projects still produce a daily brief; upstream failure cannot replace it', async () => {
+test('empty GitLab activity still produces a daily brief; upstream failure cannot replace it', async () => {
   const vault = await mkdtemp(join(tmpdir(), 'work-brief-'));
   try {
-    const { gitlab, rows } = await collectSources(config, window, async () => reply([]));
-    const brief = renderBrief(gitlab, { meetings: [], calendarConfigured: false }, rows, privateConfig);
+    const { gitlab } = await collectSources(config, window, async () => reply([]));
+    const brief = renderBrief(gitlab, { meetings: [], calendarConfigured: false }, privateConfig);
     assert.match(brief.markdown, /0 GitLab commit/);
     assert.match(brief.markdown, /Calendar feed is not configured/);
     const target = await writeBrief(vault, brief.fileName, brief.markdown);
@@ -67,43 +63,20 @@ test('empty projects still produce a daily brief; upstream failure cannot replac
   } finally { await rm(vault, { recursive: true, force: true }); }
 });
 
-test('cycle membership, expanded states, calendar outages, and Markdown escapes survive migration', async () => {
-  const fetcher = async (url, options) => {
+test('briefing requires only GitLab, preserves calendar outages and Markdown escapes', async () => {
+  const calls = [];
+  const { gitlab } = await collectSources(config, window, async (url, options) => {
+    calls.push(url.href);
+    assert.equal(url.host, 'gitlab.test');
     assert.equal(options.redirect, 'error');
-    if (url.host === 'gitlab.test') {
-      assert.equal(options.headers['PRIVATE-TOKEN'], 'gitlab-secret');
-      assert.match(url.pathname, /group%2Fproject/);
-      return reply(url.pathname.endsWith('/commits') ? [{ id: 'commit', title: 'Fix | thing\nnow', short_id: 'abc123', author_name: 'Alice' }] : []);
-    }
-    assert.equal(options.headers['X-API-Key'], 'plane-secret');
-    if (url.pathname.endsWith('/projects/')) return reply({ results: [{ id: 'p1', name: 'Project' }] });
-    if (url.pathname.endsWith('/work-items/')) return reply({ results: [{ id: 'task', name: 'Current task', state: 's1' }, { id: 'other', name: 'Other task', state: 's1' }] });
-    if (url.pathname.endsWith('/cycles/')) return reply([{ id: 'cycle', name: 'Active', is_current: true }]);
-    if (url.pathname.endsWith('/cycle-issues/')) return reply([{ id: 'relation', issue: { id: 'task' } }]);
-    if (url.pathname.endsWith('/states/')) return reply([{ id: 's1', name: 'Doing', group: 'started' }]);
-    if (url.pathname.endsWith('/pages/')) return reply({}, 403);
-    throw new Error('Unexpected endpoint');
-  };
-  const { gitlab, rows } = await collectSources(config, window, fetcher);
-  const brief = renderBrief(gitlab, { meetings: [], calendarAvailable: false, calendarConfigured: false }, rows, privateConfig);
-  assert.match(brief.markdown, /1 open current-cycle item/);
-  assert.match(brief.markdown, /Current task.*Doing/);
-  assert.doesNotMatch(brief.markdown, /Other task/);
-  assert.match(brief.markdown, /Fix \\\| thing now.*`abc123`/);
+    assert.equal(options.headers['PRIVATE-TOKEN'], 'gitlab-secret');
+    return reply(url.pathname.endsWith('/commits') ? [{ title: 'Fix | thing\nnow', short_id: 'abc123', author_name: 'Alice' }] : []);
+  });
+  assert.equal(calls.length, 3);
+  const brief = renderBrief(gitlab, { meetings: [], calendarAvailable: false }, privateConfig);
+  assert.ok(brief.markdown.includes('Fix \\| thing now'));
   assert.match(brief.markdown, /Calendar feed unavailable/);
-  assert.match(brief.markdown, /Unavailable: this self-hosted Plane/);
-  assert.match(brief.markdown, /path regex matches.*\\d\{4\}/);
+  assert.match(brief.markdown, /GitLab commits/);
+  assert.doesNotMatch(brief.markdown, /plane|current cycle|deadlines/i);
   assert.ok(brief.markdown.startsWith('---\ntype: briefing\n'));
-  assert.equal(selectCycle([{ id: 'archived', is_current: true, archived_at: 'date' }], window.reportDate), null);
-});
-
-test('an actual Plane failure is not silently described as an empty cycle or unavailable Pages', async () => {
-  const fetcher = async url => {
-    if (url.host === 'gitlab.test') return reply([]);
-    if (url.pathname.endsWith('/projects/')) return reply([{ id: 'p1' }]);
-    if (url.pathname.endsWith('/cycles/')) return reply([{ id: 'c1', is_current: true }]);
-    if (url.pathname.endsWith('/cycle-issues/')) return reply({}, 500);
-    return reply([]);
-  };
-  await assert.rejects(collectSources(config, window, fetcher), /plane: HTTP 500/);
 });

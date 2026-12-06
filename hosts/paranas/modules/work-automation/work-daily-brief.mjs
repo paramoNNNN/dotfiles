@@ -21,22 +21,11 @@ export function reportWindow(now = new Date()) {
   return { reportDate: localDate(since), since: since.toISOString(), until: until.toISOString(), generatedAt: now.toISOString() };
 }
 
-export function selectCycle(cycles, reportDate) {
-  cycles = cycles.filter(cycle => !cycle.deleted_at && !cycle.archived_at);
-  const activeStatuses = new Set(['current', 'active', 'started', 'in-progress', 'in_progress']);
-  return cycles.find(cycle => cycle.is_current === true || activeStatuses.has(String(cycle.status || cycle.cycle_view || cycle.state || '').toLowerCase()))
-    || cycles.find(cycle => {
-      const start = String(cycle.start_date || '').slice(0, 10);
-      const end = String(cycle.end_date || '').slice(0, 10);
-      return start && end && start <= reportDate && reportDate <= end;
-    }) || (cycles.length === 1 ? cycles[0] : null);
-}
-
 export function makeClient(base, headers, kind, fetcher = fetch) {
   return async function list(path, query = {}) {
     const url = new URL(`${base.replace(/\/$/, '')}/${path}`);
     for (const [key, value] of Object.entries({ per_page: 100, ...query })) url.searchParams.set(key, value);
-    if (kind === 'gitlab') url.searchParams.set('page', '1');
+    url.searchParams.set('page', '1');
     const rows = [];
     const seen = new Set();
     for (let page = 0; page < 1000; page++) {
@@ -51,13 +40,12 @@ export function makeClient(base, headers, kind, fetcher = fetch) {
       if (!response.ok) throw new Error(`${kind}: HTTP ${response.status}`);
       let body;
       try { body = await response.json(); } catch { throw new Error(`${kind}: invalid JSON response`); }
-      const values = Array.isArray(body) ? body : body.results;
+      const values = body;
       if (!Array.isArray(values)) throw new Error(`${kind}: expected an array of results`);
       rows.push(...values);
-      const next = kind === 'gitlab' ? response.headers.get('x-next-page')
-        : body.next_page_results !== false && body.next_cursor;
+      const next = response.headers.get('x-next-page');
       if (!next) return rows;
-      url.searchParams.set(kind === 'gitlab' ? 'page' : 'cursor', String(next));
+      url.searchParams.set('page', String(next));
     }
     throw new Error(`${kind}: pagination limit exceeded`);
   };
@@ -65,7 +53,6 @@ export function makeClient(base, headers, kind, fetcher = fetch) {
 
 export async function collectSources(config, window, fetcher = fetch) {
   const gitlab = makeClient(`${config.GITLAB_BASE_URL}/api/v4`, { 'PRIVATE-TOKEN': config.GITLAB_API_TOKEN }, 'gitlab', fetcher);
-  const plane = makeClient(`${config.PLANE_BASE_URL}/api/v1`, { 'X-API-Key': config.PLANE_API_KEY }, 'plane', fetcher);
   // The former n8n workflow inserted this value directly into the URL, so
   // existing configurations may already encode namespace separators as %2F.
   let projectId = config.GITLAB_PROJECT_ID;
@@ -76,27 +63,7 @@ export async function collectSources(config, window, fetcher = fetch) {
   const commits = await gitlab(`${gitlabProject}/repository/commits`, { since: window.since, until: window.until });
   const mergeRequests = await gitlab(`${gitlabProject}/merge_requests`, { scope: 'all', updated_after: window.since, order_by: 'updated_at', sort: 'desc' });
   const pipelines = await gitlab(`${gitlabProject}/pipelines`, { updated_after: window.since, order_by: 'updated_at', sort: 'desc' });
-  const workspace = `workspaces/${encodeURIComponent(config.PLANE_WORKSPACE_SLUG)}/projects/`;
-  const projects = await plane(workspace);
-  const rows = [];
-  for (const project of projects) {
-    const path = `${workspace}${encodeURIComponent(project.id)}/`;
-    const workItemsResponse = await plane(`${path}work-items/`, { expand: 'state,assignees' });
-    const cyclesResponse = await plane(`${path}cycles/`);
-    const activeCycle = selectCycle(cyclesResponse, window.reportDate);
-    // No cycle means no membership query, rather than a deliberate invalid URL.
-    const cycleItemsResponse = activeCycle ? await plane(`${path}cycles/${encodeURIComponent(activeCycle.id)}/cycle-issues/`) : [];
-    const statesResponse = await plane(`${path}states/`);
-    let pagesResponse;
-    try { pagesResponse = await plane(`${path}pages/`); }
-    catch (error) {
-      // Self-hosted Plane versions may not expose Pages to API keys.
-      if (!/HTTP (403|404)$/.test(error.message)) throw error;
-      pagesResponse = { error: 'Pages unavailable to this API client' };
-    }
-    rows.push({ project: { projectId: project.id, projectName: project.name, projectIdentifier: project.identifier }, activeCycle, workItemsResponse, cyclesResponse, cycleItemsResponse, statesResponse, pagesResponse });
-  }
-  return { gitlab: { ...window, commits, mergeRequests, pipelines }, rows };
+  return { gitlab: { ...window, commits, mergeRequests, pipelines } };
 }
 
 export async function writeBrief(vault, fileName, markdown) {
@@ -113,16 +80,16 @@ export async function writeBrief(vault, fileName, markdown) {
 }
 
 export async function main(env = process.env) {
-  for (const key of ['GITLAB_BASE_URL', 'GITLAB_PROJECT_ID', 'GITLAB_API_TOKEN', 'PLANE_BASE_URL', 'PLANE_WORKSPACE_SLUG', 'PLANE_API_KEY']) {
+  for (const key of ['GITLAB_BASE_URL', 'GITLAB_PROJECT_ID', 'GITLAB_API_TOKEN']) {
     if (!env[key]) throw new Error(`Missing required environment variable: ${key}`);
   }
-  const config = { ...env, GITLAB_BASE_URL: env.GITLAB_BASE_URL.replace(/\/$/, ''), PLANE_BASE_URL: env.PLANE_BASE_URL.replace(/\/$/, '') };
+  const config = { ...env, GITLAB_BASE_URL: env.GITLAB_BASE_URL.replace(/\/$/, '') };
   const window = reportWindow();
   const calendar = JSON.parse(execFileSync('prepare-calendar-meetings', { encoding: 'utf8', env }));
-  const { gitlab, rows } = await collectSources(config, window);
-  const brief = renderBrief(gitlab, calendar, rows, {
-    reportTitle: env.WORK_REPORT_TITLE || 'Work', planeBaseUrl: config.PLANE_BASE_URL,
-    planeWorkspaceSlug: env.PLANE_WORKSPACE_SLUG, gitlabProjectWebUrl: env.GITLAB_PROJECT_WEB_URL || '',
+  const { gitlab } = await collectSources(config, window);
+  const brief = renderBrief(gitlab, calendar, {
+    reportTitle: env.WORK_REPORT_TITLE || 'Work',
+    gitlabProjectWebUrl: env.GITLAB_PROJECT_WEB_URL || '',
   });
   const target = await writeBrief(env.OBSIDIAN_VAULT_ROOT || '/var/lib/obsidian-vault', brief.fileName, brief.markdown);
   console.log(`Wrote briefing for ${brief.reportDate} to ${target}`);
@@ -131,7 +98,7 @@ export async function main(env = process.env) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch(error => {
     // Never dump HTTP bodies, request headers, environment values, or private URLs.
-    console.error(`Daily brief failed: ${error.message.startsWith('Missing required') || /^(gitlab|plane):/.test(error.message) ? error.message : 'helper or file operation failed'}`);
+    console.error(`Daily brief failed: ${error.message.startsWith('Missing required') || /^gitlab:/.test(error.message) ? error.message : 'helper or file operation failed'}`);
     process.exitCode = 1;
   });
 }

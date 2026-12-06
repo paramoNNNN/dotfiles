@@ -29,7 +29,7 @@ let
   };
   jobs = {
     work-daily-brief = {
-      description = "Write the previous day's GitLab and Plane briefing to Obsidian";
+      description = "Write the previous day's GitLab briefing to Obsidian";
       command = "${workDailyBrief}/bin/work-daily-brief";
       calendar = "*-*-* 06:45:00 Asia/Tehran";
       secrets = true;

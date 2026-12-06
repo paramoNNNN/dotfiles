@@ -44,7 +44,7 @@ in
       EnableSharing = true;
       CoverArtQuality = 100;
 
-      Agents = "audiomuseai,apple-music,lastfm,listenbrainz";
+      Agents = "audiomuseai,apple-music,deezer,listenbrainz";
       LastFM.ScrobbleFirstArtistOnly = true;
 
       Prometheus.Enabled = true;

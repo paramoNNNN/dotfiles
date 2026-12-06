@@ -14,6 +14,7 @@
 
   # NTFS
   boot.supportedFilesystems = [ "ntfs" ];
+  fileSystems."/mnt/hdd".options = [ "big_writes" ];
 
   # Bootloader.
   boot.loader.grub.enable = true;
@@ -197,6 +198,7 @@
     iftop
     dig
     nixfmt
+    lftp
 
     gcc
     libgcc
