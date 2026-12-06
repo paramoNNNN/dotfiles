@@ -248,6 +248,8 @@
     postman
     codex
     codex-acp
+    rtk
+    codegraph
 
     docker
     nodejs_22

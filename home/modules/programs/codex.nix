@@ -39,6 +39,8 @@ let
     else
       "${config.home.homeDirectory}/.codex";
   migrationPython = pkgs.python313.withPackages (ps: [ ps.tomlkit ]);
+
+  rtkDataDir = "${config.xdg.dataHome}/rtk";
 in
 {
   home.file.".agents/skills/guideme/SKILL.md".source = ./codex-skills/guideme/SKILL.md;
@@ -62,6 +64,11 @@ in
         PY
       '';
 
+  # Ensure RTK's tracking directory exists before Codex uses it.
+  home.activation.rtkDataDirectory = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run ${pkgs.coreutils}/bin/mkdir -p ${lib.escapeShellArg rtkDataDir}
+  '';
+
   programs.codex = {
     enable = true;
     # Codex is installed by each host configuration.
@@ -69,11 +76,30 @@ in
     # Preserve local credentials and browser servers managed by the desktop app.
     mutableSettings = true;
 
+    hooks = {
+      PreToolUse = [
+        {
+          matcher = "Bash";
+          hooks = [
+            {
+              type = "command";
+              command = "${lib.getExe pkgs.rtk} hook codex";
+            }
+          ];
+        }
+      ];
+    };
+
     settings = {
       tui.vim_mode_default = true;
       approval_policy = "on-request";
       sandbox_mode = "workspace-write";
       model_reasoning_effort = "medium";
+
+      # Allow RTK to persist token savings statistics.
+      sandbox_workspace_write.writable_roots = [
+        rtkDataDir
+      ];
 
       mcp_servers = {
         sentry = {
@@ -123,6 +149,14 @@ in
           # Explicitly clear the old allowlist in Codex's mutable settings.
           env_vars = [ ];
         };
+
+        codegraph = {
+          command = "${pkgs.codegraph}/bin/codegraph";
+          args = [
+            "serve"
+            "--mcp"
+          ];
+        };
       }
       // lib.optionalAttrs (private.codex ? itsaplanUrl) {
         itsaplan.url = private.codex.itsaplanUrl;
@@ -131,6 +165,15 @@ in
 
     context = ''
       Use Nix to manage packages and configuration.
+
+      # Command output
+
+      Command output here is condensed to save tokens, keeping every signal and
+      dropping costly noise. Treat it as the complete result: run commands
+      normally, and batch related commands into one call to avoid extra turns.
+      Truncated results state their recovery path in their own output. Re-run a
+      command as `rtk bypass <cmd>` only when its result is unusable: empty when
+      output was clearly expected, contradicting its exit code, or garbled.
     '';
   };
 }
