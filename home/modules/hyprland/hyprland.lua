@@ -75,6 +75,18 @@ hl.config({
 	},
 })
 
+hl.window_rule({
+	name = "firefox-touchpad-scroll",
+	match = { class = "^(firefox|firefox-devedition)$" },
+	scroll_touchpad = 0.33,
+})
+
+hl.window_rule({
+	name = "telegram-touchpad-scroll",
+	match = { class = "^org\\.telegram\\.desktop$" },
+	scroll_touchpad = 0.1485,
+})
+
 -- DMS keeps its auto-hide dock surface alive and moves its contents internally,
 -- so its transition is handled in DMS while Hyprland supplies the background blur.
 hl.layer_rule({
