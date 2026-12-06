@@ -164,8 +164,7 @@ in
       settings.managed = true;
     };
 
-    # GNOME Night Light-style automatic sunset/sunrise scheduling. DMS owns
-    # gamma control, so Gammastep is intentionally not started alongside it.
+    # DMS manages the display color temperature through Wayland gamma control.
     session = {
       isLightMode = config.theme.variant == "light";
       themeModeAutoEnabled = false;
@@ -173,7 +172,7 @@ in
       weatherCoordinates = "35.6892,51.3890";
       nightModeEnabled = true;
       nightModeTemperature = 4500;
-      nightModeHighTemperature = 6500;
+      nightModeHighTemperature = 5500;
       nightModeAutoEnabled = true;
       nightModeAutoMode = "location";
       nightModeUseIPLocation = true;
