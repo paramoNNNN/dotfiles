@@ -1,5 +1,8 @@
+{ config, ... }:
 {
   programs.nixvim = {
+    dependencies.lazygit.package = config.programs.lazygit.package;
+
     plugins = {
       which-key.settings.spec = [
         {

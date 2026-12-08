@@ -4,7 +4,14 @@
     extraPlugins = [ pkgs.vimPlugins.hardtime-nvim ];
 
     extraConfigLuaPost = ''
-      require("hardtime").setup({})
+      require("hardtime").setup({
+        restricted_keys = {
+          j = false,
+          k = false,
+          h = false,
+          l = false,
+        },
+      })
     '';
   };
 }

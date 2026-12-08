@@ -21,12 +21,43 @@ in
 {
   programs.lazygit = {
     enable = true;
+    package = pkgs.lazygit.overrideAttrs (old: {
+      postPatch = (old.postPatch or "") + ''
+        # Drop arrow events before bindings, search, or text editors see them.
+        substituteInPlace pkg/gocui/gui.go \
+          --replace-fail 'func (g *Gui) handleEvent(ev *GocuiEvent) error {' 'func (g *Gui) handleEvent(ev *GocuiEvent) error {
+          if ev.Type == eventKey {
+            switch tcell.Key(ev.Key.KeyName()) {
+            case tcell.KeyUp, tcell.KeyDown, tcell.KeyLeft, tcell.KeyRight:
+              return nil
+            }
+          }'
+      '';
+    });
     settings = {
+      keybinding = {
+        universal = {
+          prevItem = "<disabled>";
+          nextItem = "<disabled>";
+          prevBlock = "<disabled>";
+          nextBlock = "<disabled>";
+          rangeSelectUp = "<disabled>";
+          rangeSelectDown = "<disabled>";
+        };
+        commits = {
+          moveUpCommit = "K";
+          moveDownCommit = "J";
+        };
+        main = {
+          prevHunk = "h";
+          nextHunk = "l";
+        };
+      };
       git = {
-        pagers = [
+        diffRenderers = [
           {
             colorArg = "always";
-            pager = "delta --paging=never --${config.theme.variant}";
+            command = "delta --paging=never --${config.theme.variant}";
           }
         ];
         overrideGpg = true;
