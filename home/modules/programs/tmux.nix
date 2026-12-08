@@ -16,7 +16,7 @@
       tmuxPlugins.better-mouse-mode
       tmuxPlugins.sensible
       {
-        plugin = inputs.minimal-tmux.packages.${pkgs.system}.default;
+        plugin = inputs.minimal-tmux.packages.${pkgs.stdenv.hostPlatform.system}.default;
         extraConfig = ''
           set -g @minimal-tmux-status "bottom"
           set -g @minimal-tmux-fg "#${config.lib.stylix.colors.base0D}"

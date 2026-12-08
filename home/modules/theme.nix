@@ -52,11 +52,11 @@
       fonts = {
         serif = {
           name = "SF Compact Rounded";
-          package = inputs.apple-fonts.packages.${pkgs.system}.sf-compact;
+          package = inputs.apple-fonts.packages.${pkgs.stdenv.hostPlatform.system}.sf-compact;
         };
         sansSerif = {
           name = "SF Compact Rounded";
-          package = inputs.apple-fonts.packages.${pkgs.system}.sf-compact;
+          package = inputs.apple-fonts.packages.${pkgs.stdenv.hostPlatform.system}.sf-compact;
         };
         monospace = {
           name = "CaskaydiaCove Nerd Font";
