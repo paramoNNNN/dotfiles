@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 {
   programs.nixvim = {
     extraPlugins = [ pkgs.vimPlugins.sidekick-nvim ];
@@ -14,19 +14,46 @@
             __unkeyed-1 = "<leader>aa";
             __unkeyed-2.__raw = ''
               function()
+                require("sidekick.cli").toggle({ filter = { installed = true }, focus = true })
+              end
+            '';
+            desc = "Toggle AI chat";
+          }
+          {
+            __unkeyed-1 = "<leader>ac";
+            __unkeyed-2.__raw = ''
+              function()
                 require("sidekick.cli").toggle({ name = "codex", focus = true })
               end
             '';
             desc = "Toggle Codex chat";
           }
           {
+            __unkeyed-1 = "<leader>ag";
+            __unkeyed-2.__raw = ''
+              function()
+                require("sidekick.cli").toggle({ name = "agy", focus = true })
+              end
+            '';
+            desc = "Toggle Agy chat";
+          }
+          {
+            __unkeyed-1 = "<leader>as";
+            __unkeyed-2.__raw = ''
+              function()
+                require("sidekick.cli").select({ filter = { installed = true }, focus = true })
+              end
+            '';
+            desc = "Select AI CLI";
+          }
+          {
             __unkeyed-1 = "<leader>af";
             __unkeyed-2.__raw = ''
               function()
-                require("sidekick.cli").send({ name = "codex", msg = "{file}", focus = true, submit = false })
+                require("sidekick.cli").send({ filter = { installed = true }, msg = "{file}", focus = true, submit = false })
               end
             '';
-            desc = "Send file to Codex";
+            desc = "Send file to AI";
           }
         ];
         mode = [ "n" ];
@@ -37,10 +64,10 @@
             __unkeyed-1 = "<leader>as";
             __unkeyed-2.__raw = ''
               function()
-                require("sidekick.cli").send({ name = "codex", msg = "{selection}", focus = true, submit = false })
+                require("sidekick.cli").send({ filter = { installed = true }, msg = "{selection}", focus = true, submit = false })
               end
             '';
-            desc = "Send selection to Codex";
+            desc = "Send selection to AI";
           }
         ];
         mode = [ "x" ];
@@ -54,6 +81,12 @@
         cli = {
           tools = {
             codex = {},
+            agy = {
+              cmd = { "${config.home.homeDirectory}/.local/bin/agy" },
+              is_proc = "\\<agy\\>",
+              continue = { "--continue" },
+              resume = { "--resume" },
+            },
           },
           win = {
             layout = "float",
