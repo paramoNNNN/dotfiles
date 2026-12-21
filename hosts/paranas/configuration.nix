@@ -173,6 +173,9 @@
     aria2
     codex
     codex-acp
+    antigravity-cli
+    rtk
+    codegraph
 
     openvpn
     xray

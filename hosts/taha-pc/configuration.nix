@@ -248,6 +248,7 @@
     postman
     codex
     codex-acp
+    antigravity-cli
     rtk
     codegraph
 
