@@ -1,4 +1,11 @@
 { config, pkgs, ... }:
+let
+  agyCmd =
+    if pkgs.stdenv.hostPlatform.isDarwin then
+      "${config.home.homeDirectory}/.local/bin/agy"
+    else
+      "agy";
+in
 {
   programs.nixvim = {
     extraPlugins = [ pkgs.vimPlugins.sidekick-nvim ];
@@ -82,7 +89,7 @@
           tools = {
             codex = {},
             agy = {
-              cmd = { "${config.home.homeDirectory}/.local/bin/agy" },
+              cmd = { "${agyCmd}" },
               is_proc = "\\<agy\\>",
               continue = { "--continue" },
               resume = { "--resume" },
