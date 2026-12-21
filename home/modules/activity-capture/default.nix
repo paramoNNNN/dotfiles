@@ -137,12 +137,44 @@ in
     lib.hm.dag.entryAfter [ "setupLaunchAgents" "installActivityCaptureApp" ] ''
       if [[ -z "''${DRY_RUN_CMD:-}" ]]; then
         activity_capture_domain="gui/$(id -u)"
-        if /bin/launchctl print "$activity_capture_domain/local.activity-capture" >/dev/null 2>&1; then
-          /bin/launchctl bootout "$activity_capture_domain/local.activity-capture"
-        fi
+        activity_capture_service="$activity_capture_domain/local.activity-capture"
+        activity_capture_plist="$HOME/Library/LaunchAgents/local.activity-capture.plist"
         mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
-        install -m 644 ${macAgent} "$HOME/Library/LaunchAgents/local.activity-capture.plist"
-        /bin/launchctl bootstrap "$activity_capture_domain" "$HOME/Library/LaunchAgents/local.activity-capture.plist"
+
+        if cmp -s ${macAgent} "$activity_capture_plist" \
+          && /bin/launchctl print "$activity_capture_service" >/dev/null 2>&1; then
+          /bin/launchctl kickstart -k "$activity_capture_service"
+        else
+          if /bin/launchctl print "$activity_capture_service" >/dev/null 2>&1; then
+            /bin/launchctl bootout "$activity_capture_service" >/dev/null 2>&1 || true
+            for ((i = 0; i < 25; i++)); do
+              if ! /bin/launchctl print "$activity_capture_service" >/dev/null 2>&1; then
+                break
+              fi
+              sleep 0.2
+            done
+          fi
+
+          install -m 644 ${macAgent} "$activity_capture_plist"
+
+          bootstrapped=0
+          bootstrap_err=""
+          for ((i = 0; i < 10; i++)); do
+            if bootstrap_err=$(/bin/launchctl bootstrap "$activity_capture_domain" "$activity_capture_plist" 2>&1); then
+              bootstrapped=1
+              break
+            fi
+            if [[ "$bootstrap_err" != *"Bootstrap failed: 5:"* ]]; then
+              printf '%s\n' "$bootstrap_err" >&2
+              exit 1
+            fi
+            sleep 0.5
+          done
+          if [[ "$bootstrapped" -ne 1 ]]; then
+            printf '%s\n' "$bootstrap_err" >&2
+            exit 1
+          fi
+        fi
       fi
     ''
   );
