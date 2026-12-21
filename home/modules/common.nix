@@ -7,6 +7,7 @@
 }:
 {
   imports = [
+    ./programs/agy.nix
     ./programs/ghostty/default.nix
     ./programs/bat.nix
     ./programs/btop.nix
