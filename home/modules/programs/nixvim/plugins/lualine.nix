@@ -1,4 +1,12 @@
 { config, lib, ... }:
+let
+  palette = lib.filterAttrs (name: _: builtins.match "base0[0-9A-F]" name != null) (
+    config.lib.stylix.colors.withHashtag
+  );
+  highlights = lib.mapAttrs (
+    _: lib.filterAttrs (_: value: value != null)
+  ) config.programs.nixvim.highlightOverride;
+in
 {
   programs.nixvim = {
     plugins.lualine = {
@@ -130,4 +138,24 @@
       lualine.setup(config)
     '';
   };
+
+  xdg.configFile."nvim/stylix-reload.lua".text = ''
+    local base16 = package.loaded['mini.base16']
+    if not base16 or not package.loaded['lualine'] then
+      return
+    end
+
+    vim.o.background = '${config.theme.variant}'
+    base16.setup(vim.tbl_extend('force', base16.config, {
+      palette = vim.json.decode([=[${builtins.toJSON palette}]=]),
+    }))
+
+    local highlights = vim.json.decode([=[${builtins.toJSON highlights}]=])
+    for group, options in pairs(highlights) do
+      vim.api.nvim_set_hl(0, group, options)
+    end
+
+    ${config.programs.nixvim.plugins.lualine.luaConfig.content}
+    vim.cmd.redrawstatus()
+  '';
 }

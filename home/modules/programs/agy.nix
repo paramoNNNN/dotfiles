@@ -6,6 +6,8 @@
   ...
 }:
 let
+  colors = config.lib.stylix.colors.withHashtag;
+  themeName = "Stylix Flexoki";
   affineTokenFile = "${config.xdg.configHome}/codex/affine-token";
   affineMcp = pkgs.writeShellScript "agy-affine-mcp" ''
     set -eu
@@ -44,7 +46,7 @@ let
   '';
 in
 {
-  # Merge vim editor mode into agy's mutable settings.json without clobbering runtime settings.
+  # Merge managed settings into agy's mutable settings.json.
   home.activation.agySettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     if [[ -z "''${DRY_RUN_CMD:-}" ]]; then
       (
@@ -52,11 +54,19 @@ in
         ${pkgs.coreutils}/bin/mkdir -p "$(${pkgs.coreutils}/bin/dirname "$settings_path")"
         tmp_path="$(${pkgs.coreutils}/bin/mktemp "$settings_path.XXXXXX")"
         trap '${pkgs.coreutils}/bin/rm -f -- "$tmp_path"' EXIT
+        managed_settings=${
+          lib.escapeShellArg (
+            builtins.toJSON {
+              editorMode = "vim";
+              colorScheme = themeName;
+            }
+          )
+        }
         if [[ -s "$settings_path" ]]; then
-          ${pkgs.jq}/bin/jq '. + { editorMode: "vim" }' "$settings_path" > "$tmp_path"
+          ${pkgs.jq}/bin/jq --argjson managed "$managed_settings" '. + $managed' "$settings_path" > "$tmp_path"
           ${pkgs.coreutils}/bin/chmod --reference="$settings_path" "$tmp_path"
         else
-          printf '{\n  "editorMode": "vim"\n}\n' > "$tmp_path"
+          printf '%s\n' "$managed_settings" > "$tmp_path"
           ${pkgs.coreutils}/bin/chmod 600 "$tmp_path"
         fi
         ${pkgs.coreutils}/bin/mv -f "$tmp_path" "$settings_path"
@@ -65,6 +75,28 @@ in
   '';
 
   home.file = {
+    ".gemini/antigravity-cli/themes/stylix-flexoki.json".text = builtins.toJSON {
+      name = themeName;
+      base = config.theme.variant;
+      light = config.theme.variant == "light";
+      colors = {
+        bg = colors.base00;
+        fg = colors.base05;
+        accent = colors.base0D;
+        border = colors.base03;
+        userFg = colors.base0D;
+        agentFg = colors.base0B;
+        addFg = colors.base0B;
+        removeFg = colors.base08;
+        toolFg = colors.base0E;
+        warningFg = colors.base0A;
+        errorFg = colors.base08;
+        linkFg = colors.base0C;
+        mutedFg = colors.base04;
+        hoverBg = colors.base01;
+      };
+    };
+
     ".gemini/config/hooks.json".text = builtins.toJSON {
       rtk = {
         PreToolUse = [

@@ -45,7 +45,7 @@
 
       # Setting tmux color modes 
       set -g default-terminal "tmux-256color"
-      set -ag terminal-overrides ",xterm-256color:RGB"
+      set -g terminal-overrides[100] "xterm-256color:RGB"
 
       # Binds
       set-option -g prefix C-a
