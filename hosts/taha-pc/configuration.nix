@@ -30,6 +30,14 @@
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
+  # Reserve enough disk-backed swap for hibernation with 32 GiB of RAM.
+  swapDevices = [
+    {
+      device = "/var/lib/swapfile";
+      size = 32 * 1024;
+    }
+  ];
+
   # AMD
   boot.initrd.kernelModules = [ "amdgpu" ];
   systemd.tmpfiles.rules = [
