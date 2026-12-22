@@ -3,9 +3,9 @@
   imports = [ inputs.nixcord.homeModules.nixcord ];
   programs.nixcord = {
     enable = true;
-    discord = {
+    discord.electron = {
       enable = true;
-      vencord.enable = true;
+      clientMod = "vencord";
     };
     config.plugins = {
       betterSettings.enable = true;

@@ -18,7 +18,16 @@ let
       lib.strings.trim (builtins.readFile themeStateFile)
     else
       null;
-  defaultVariant = if builtins.elem savedTheme [ "dark" "light" ] then savedTheme else "dark";
+  defaultVariant =
+    if
+      builtins.elem savedTheme [
+        "dark"
+        "light"
+      ]
+    then
+      savedTheme
+    else
+      "dark";
   switchTheme = pkgs.writeShellApplication {
     name = "switch-theme";
     runtimeInputs = [
@@ -141,6 +150,10 @@ in
 
     stylix = {
       enable = true;
+      # Temporarily accept this mismatch while upstream Stylix reports 26.11.
+      enableReleaseChecks = lib.mkIf (
+        hostname == "taha-pc" && config.stylix.release == "26.11" && config.home.version.release == "27.05"
+      ) false;
       polarity = config.theme.variant;
       base16Scheme = "${pkgs.base16-schemes}/share/themes/flexoki-${config.theme.variant}.yaml";
 
@@ -160,6 +173,7 @@ in
       image = ../../assets/moon.jpg;
 
       targets = {
+        river.enable = lib.mkIf (hostname == "taha-pc") false;
         rofi.enable = false; # to silent the rofi deprecated warning
         nixvim = {
           transparentBackground = {
