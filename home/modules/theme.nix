@@ -12,6 +12,13 @@ let
     if isDarwin then "${config.home.homeDirectory}/.config/nix-config" else config.programs.nh.flake;
   flakeTarget = "${config.home.username}@${hostname}";
   tmuxConfig = "${config.xdg.configHome}/tmux/tmux.conf";
+  themeStateFile = "${config.xdg.stateHome}/theme";
+  savedTheme =
+    if builtins ? currentSystem && builtins.pathExists themeStateFile then
+      lib.strings.trim (builtins.readFile themeStateFile)
+    else
+      null;
+  defaultVariant = if builtins.elem savedTheme [ "dark" "light" ] then savedTheme else "dark";
   switchTheme = pkgs.writeShellApplication {
     name = "switch-theme";
     runtimeInputs = [
@@ -26,9 +33,27 @@ let
         exit 2
       fi
 
+      state_file=${lib.escapeShellArg themeStateFile}
+      had_state=0
+      previous_state=""
+      if [[ -f "$state_file" ]]; then
+        had_state=1
+        previous_state=$(<"$state_file")
+      fi
+
+      mkdir -p -- "$(dirname -- "$state_file")"
+      printf '%s\n' "$1" > "$state_file"
+
       default_flake=${lib.escapeShellArg flakeDir}
       cd -- "''${SWITCH_THEME_FLAKE:-$default_flake}"
-      home-manager switch --impure --flake ${lib.escapeShellArg ".#${flakeTarget}"} --specialisation "$1"
+      if ! home-manager switch --impure --flake ${lib.escapeShellArg ".#${flakeTarget}"}; then
+        if (( had_state )); then
+          printf '%s\n' "$previous_state" > "$state_file"
+        else
+          rm -f -- "$state_file"
+        fi
+        exit 1
+      fi
 
       reload_failed=0
       socket_dir="''${TMUX_TMPDIR:-/tmp}/tmux-$UID"
@@ -110,11 +135,8 @@ in
   };
 
   config = {
-    theme.variant = lib.mkDefault "dark";
+    theme.variant = lib.mkDefault defaultVariant;
 
-    specialisation = lib.genAttrs [ "dark" "light" ] (variant: {
-      configuration.theme.variant = lib.mkForce variant;
-    });
     home.packages = [ switchTheme ];
 
     stylix = {
