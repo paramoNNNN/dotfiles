@@ -114,10 +114,22 @@ let
     )
     + ''
       # Use Neovim's own runtime directory rules to find its local servers.
-      nvim_socket_root=$(nvim --headless -u NONE -i NONE +'lua io.write(vim.fs.dirname(vim.fn.stdpath("run")))' +qa)
-      nvim_sockets=("$nvim_socket_root"/*/* "$nvim_socket_root"/*)
-      if [[ -S "''${NVIM:-}" && "$NVIM" != "$nvim_socket_root/"* ]]; then
-        nvim_sockets+=("$NVIM")
+      nvim_run_dir=$(nvim --headless -u NONE -i NONE +'lua io.write(vim.fn.stdpath("run"))' +qa)
+      if [[ "$nvim_run_dir" -ef "''${XDG_RUNTIME_DIR:-}" ]]; then
+        nvim_sockets=("$nvim_run_dir"/nvim.[0-9]*.0)
+      else
+        # Without XDG_RUNTIME_DIR, each instance has its own temporary directory.
+        nvim_sockets=("''${nvim_run_dir%/*}"/*/nvim.[0-9]*.0)
+      fi
+      current_nvim_socket="''${NVIM:-}"
+      for socket in "''${nvim_sockets[@]}"; do
+        if [[ "$socket" == "$current_nvim_socket" ]]; then
+          current_nvim_socket=""
+          break
+        fi
+      done
+      if [[ -n "$current_nvim_socket" ]]; then
+        nvim_sockets+=("$current_nvim_socket")
       fi
       for socket in "''${nvim_sockets[@]}"; do
         if [[ -S "$socket" && -O "$socket" && ! -L "$socket" ]]; then
