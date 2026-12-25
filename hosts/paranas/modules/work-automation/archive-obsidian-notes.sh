@@ -4,11 +4,14 @@ vault=${OBSIDIAN_VAULT_ROOT:-/var/lib/obsidian-vault}
 today=$(TZ=Asia/Tehran date +%F)
 archive_root="$vault/Archive"
 scan_only=false
+cutover=false
 
 if [ "${1:-}" = "--scan-only" ]; then
   scan_only=true
+elif [ "${1:-}" = "--cutover" ]; then
+  cutover=true
 elif [ "$#" -ne 0 ]; then
-  echo "Usage: archive-obsidian-notes [--scan-only]" >&2
+  echo "Usage: archive-obsidian-notes [--scan-only|--cutover]" >&2
   exit 2
 fi
 
@@ -23,7 +26,7 @@ last_week_end=$(TZ=Asia/Tehran date -d "$current_week_start - 1 day" +%F)
 archived_daily=0
 archived_briefings=0
 
-archive_last_week() {
+archive_notes() {
   source_name=$1
   source_dir="$vault/$source_name"
 
@@ -40,8 +43,14 @@ archive_last_week() {
       *) continue ;;
     esac
 
-    [[ "$note_date" < "$last_week_start" ]] && continue
-    [[ "$note_date" > "$last_week_end" ]] && continue
+    if $cutover; then
+      if [ "$source_name" = Daily ] && [[ "$note_date" > "$today" || "$note_date" == "$today" ]]; then
+        continue
+      fi
+    else
+      [[ "$note_date" < "$last_week_start" ]] && continue
+      [[ "$note_date" > "$last_week_end" ]] && continue
+    fi
 
     target_dir="$archive_root/$note_month/$source_name"
     mkdir -p "$target_dir"
@@ -87,8 +96,13 @@ archive_last_week() {
 }
 
 if ! $scan_only; then
-  archive_last_week Daily
-  archive_last_week Briefings
+  archive_notes Daily
+  archive_notes Briefings
+fi
+
+if $cutover; then
+  printf 'Archived %s daily notes and %s dated briefings.\n' "$archived_daily" "$archived_briefings"
+  exit 0
 fi
 
 # Scan both active and archived Daily folders so unfinished tasks stay visible.

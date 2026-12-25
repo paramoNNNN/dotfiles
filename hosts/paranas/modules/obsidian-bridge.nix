@@ -124,8 +124,6 @@ in
     wantedBy = [ "multi-user.target" ];
     before = [
       "work-daily-brief.service"
-      "work-calendar-meetings.service"
-      "work-archive-notes.service"
       "obsidian-livesync-bridge.service"
     ];
     serviceConfig = {

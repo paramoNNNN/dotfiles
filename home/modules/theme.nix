@@ -196,7 +196,7 @@ in
         };
       };
 
-      fonts = {
+      fonts = lib.mkIf (hostname != "paranas") {
         serif = {
           name = "SF Compact Rounded";
           package = inputs.apple-fonts.packages.${pkgs.stdenv.hostPlatform.system}.sf-compact;

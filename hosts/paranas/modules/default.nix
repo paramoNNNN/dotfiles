@@ -1,5 +1,6 @@
 {
   imports = [
+    ./assets-content.nix
     ./rendercv.nix
     ./pihole.nix
     ./activity-capture.nix
@@ -10,6 +11,7 @@
     ./vaultwarden.nix
     ./couchdb.nix
     ./tailscale.nix
+    ./rustdesk.nix
     ./immich.nix
     ./jellyfin.nix
     ./navidrome.nix

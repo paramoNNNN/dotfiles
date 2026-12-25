@@ -202,6 +202,14 @@
     dig
     nixfmt
     lftp
+    (writeShellApplication {
+      name = "wake-taha-pc";
+      runtimeInputs = [ wakeonlan ];
+      text = ''
+        # Broadcast on the LAN for taha-pc (192.168.1.134, enp6s0).
+        exec wakeonlan -i 192.168.1.255 fc:34:97:e4:f8:65
+      '';
+    })
 
     gcc
     libgcc

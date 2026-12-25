@@ -14,7 +14,7 @@
       XDG_CACHE_HOME = "/var/cache/rendercv-editor";
     };
     serviceConfig = {
-      ExecStart = "${pkgs.python3}/bin/python3 ${./rendercv/server.py} --data /var/lib/rendercv-editor --seed ${../../../cv/Taha_Ojari_CV.yaml} --html ${./rendercv/index.html} --rendercv ${pkgs.rendercv}/bin/rendercv";
+      ExecStart = "${pkgs.python3}/bin/python3 ${./rendercv/server.py} --data /var/lib/rendercv-editor --html ${./rendercv/index.html} --rendercv ${pkgs.rendercv}/bin/rendercv";
       DynamicUser = true;
       StateDirectory = "rendercv-editor";
       StateDirectoryMode = "0700";

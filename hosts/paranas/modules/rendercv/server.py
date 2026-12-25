@@ -90,7 +90,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8047)
     parser.add_argument("--data", type=Path, required=True)
-    parser.add_argument("--seed", type=Path, required=True)
+    parser.add_argument("--seed", type=Path)
     parser.add_argument("--html", type=Path, required=True)
     parser.add_argument("--rendercv", required=True)
     args = parser.parse_args()
@@ -102,7 +102,10 @@ def main():
     server.html = args.html
     server.rendercv = args.rendercv
     if not server.source.exists():
-        shutil.copyfile(args.seed, server.source)
+        if args.seed and args.seed.exists():
+            shutil.copyfile(args.seed, server.source)
+        else:
+            server.source.write_text("")
     server.serve_forever()
 
 

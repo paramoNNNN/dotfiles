@@ -12,9 +12,6 @@ let
     ];
     text = builtins.readFile ./work-automation/archive-obsidian-notes.sh;
   };
-  prepareCalendarMeetings = pkgs.writers.writePython3Bin "prepare-calendar-meetings" {
-    flakeIgnore = [ "E501" ];
-  } (builtins.readFile ./work-automation/prepare-calendar-meetings.py);
   briefSource = pkgs.runCommand "work-daily-brief-source" { } ''
     mkdir -p "$out"
     cp ${./work-automation/work-daily-brief.mjs} "$out/work-daily-brief.mjs"
@@ -22,30 +19,29 @@ let
   '';
   workDailyBrief = pkgs.writeShellApplication {
     name = "work-daily-brief";
-    runtimeInputs = [ prepareCalendarMeetings ];
     text = ''
       exec ${pkgs.nodejs}/bin/node --max-old-space-size=256 ${briefSource}/work-daily-brief.mjs
     '';
   };
-  jobs = {
-    work-daily-brief = {
-      description = "Write the previous day's GitLab briefing to Obsidian";
-      command = "${workDailyBrief}/bin/work-daily-brief";
-      calendar = "*-*-* 06:45:00 Asia/Tehran";
-      secrets = true;
-    };
-    work-calendar-meetings = {
-      description = "Prepare create-only Obsidian meeting notes from the calendar";
-      command = "${prepareCalendarMeetings}/bin/prepare-calendar-meetings";
-      calendar = "*-*-* *:00,30:00 Asia/Tehran";
-      secrets = true;
-    };
-    work-archive-notes = {
-      description = "Archive Obsidian notes from the previous Saturday through Friday";
-      command = "${archiveObsidianNotes}/bin/archive-obsidian-notes";
-      calendar = "Sat *-*-* 00:15:00 Asia/Tehran";
-      secrets = false;
-    };
+  vaultJob = command: {
+    Type = "oneshot";
+    User = "work-automation";
+    Group = "work-automation";
+    SupplementaryGroups = [ "obsidian-vault" ];
+    ExecStart = "${pkgs.util-linux}/bin/flock --wait 600 /run/work-automation/vault.lock ${command}";
+    TimeoutStartSec = "20min";
+    UMask = "0007";
+    MemoryHigh = "384M";
+    MemoryMax = "512M";
+    TasksMax = 64;
+    NoNewPrivileges = true;
+    PrivateTmp = true;
+    ProtectHome = true;
+    ProtectSystem = "strict";
+    ReadWritePaths = [
+      "/var/lib/obsidian-vault"
+      "/run/work-automation"
+    ];
   };
 in
 {
@@ -60,57 +56,34 @@ in
     "d /run/work-automation 0750 work-automation work-automation -"
   ];
 
-  systemd.services = builtins.mapAttrs (_: job: {
-    inherit (job) description;
+  systemd.services.work-daily-brief = {
+    description = "Refresh the Obsidian briefing";
+    requires = [ "obsidian-vault-permissions.service" ];
+    after = [ "obsidian-vault-permissions.service" ];
+    serviceConfig = vaultJob "${workDailyBrief}/bin/work-daily-brief";
+  };
+
+  systemd.services.obsidian-vault-archive-history = {
+    description = "Archive old daily notes and dated Obsidian briefings";
     requires = [ "obsidian-vault-permissions.service" ];
     after = [
-      "network-online.target"
       "obsidian-vault-permissions.service"
+      "obsidian-livesync-bridge.service"
     ];
-    wants = [ "network-online.target" ];
-    environment = {
-      OBSIDIAN_VAULT_ROOT = "/var/lib/obsidian-vault";
-      TZ = "Asia/Tehran";
-      TZDIR = "${pkgs.tzdata}/share/zoneinfo";
-      PYTHONTZPATH = "${pkgs.tzdata}/share/zoneinfo";
-    };
-    serviceConfig = {
-      Type = "oneshot";
-      User = "work-automation";
-      Group = "work-automation";
-      SupplementaryGroups = [ "obsidian-vault" ];
-      # Reuse the root-owned environment file; no credentials need copying.
-      EnvironmentFile = if job.secrets then [ "/var/lib/n8n-secrets/environment" ] else [ ];
-      ExecStart = "${pkgs.util-linux}/bin/flock --wait 600 /run/work-automation/vault.lock ${job.command}";
-      TimeoutStartSec = "20min";
-      UMask = "0007";
-      MemoryHigh = "384M";
-      MemoryMax = "512M";
-      TasksMax = 64;
-      NoNewPrivileges = true;
-      PrivateTmp = true;
-      ProtectHome = true;
-      ProtectSystem = "strict";
-      ReadWritePaths = [
-        "/var/lib/obsidian-vault"
-        "/run/work-automation"
-      ];
-    };
-  }) jobs;
+    before = [ "work-daily-brief.service" ];
+    environment.TZDIR = "${pkgs.tzdata}/share/zoneinfo";
+    serviceConfig = vaultJob "${archiveObsidianNotes}/bin/archive-obsidian-notes --cutover";
+  };
 
-  systemd.timers = builtins.mapAttrs (_: job: {
-    inherit (job) description;
+  systemd.timers.work-daily-brief = {
+    description = "Refresh the Obsidian briefing each morning";
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnCalendar = job.calendar;
+      OnCalendar = "*-*-* 06:45:00 Asia/Tehran";
       Persistent = true;
       AccuracySec = "1min";
     };
-  }) jobs;
+  };
 
-  environment.systemPackages = [
-    archiveObsidianNotes
-    prepareCalendarMeetings
-    workDailyBrief
-  ];
+  environment.systemPackages = [ workDailyBrief ];
 }

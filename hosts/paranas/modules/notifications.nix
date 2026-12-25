@@ -34,8 +34,6 @@ let
   };
   watchedServices = [
     "work-daily-brief"
-    "work-calendar-meetings"
-    "work-archive-notes"
     "immich-server"
     "immich-machine-learning"
     "navidrome"

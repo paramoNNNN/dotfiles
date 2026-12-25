@@ -62,6 +62,7 @@ in
           builtins.toJSON {
             groups."group:admins" = [
               "taha@"
+              "nastaran@"
               "saeed@"
             ];
 
@@ -135,8 +136,7 @@ in
       };
 
       derp = {
-        auto_update_enabled = true;
-        update_frequency = "24h";
+        refresh_interval = "24h";
         server = {
           enabled = true;
           region_id = 999;
