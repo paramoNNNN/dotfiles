@@ -189,7 +189,7 @@ class CaptureTests(unittest.TestCase):
                 self.assertEqual(photo.read_bytes(), b"queued photo")
 
     def test_settings_rejects_invalid_fallback_destinations(self):
-        base = {"interval_seconds": 900, "idle_seconds": 300, "max_queue_bytes": 1024,
+        base = {"interval_seconds": 1800, "idle_seconds": 300, "max_queue_bytes": 1024,
                 "remote": "paranas@paranas", "remote_path": "/storage/activity-captures/taha-mac"}
         with tempfile.TemporaryDirectory() as directory, patch.object(capture, "CONFIG", Path(directory)):
             defaults = Path(directory) / "defaults.json"

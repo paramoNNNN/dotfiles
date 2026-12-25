@@ -36,7 +36,7 @@ the terminal's permission. The background service log is authoritative:
 tail -f ~/Library/Logs/activity-capture.log
 ```
 
-Captures run every 15 minutes, while unlocked and active within the last five
+Captures run every 30 minutes, while unlocked and active within the last five
 minutes. Skipped captures now include the blocking condition. To deliberately
 run one immediate capture and upload, stop the agent first to release its lock:
 

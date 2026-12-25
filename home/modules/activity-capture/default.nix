@@ -180,7 +180,7 @@ in
   );
 
   xdg.configFile."activity-capture/defaults.json".text = builtins.toJSON {
-    interval_seconds = 900;
+    interval_seconds = 1800;
     idle_seconds = 300;
     max_queue_bytes = 1073741824;
     device = if isMac then "0:none" else "/dev/v4l/by-path/pci-0000:00:14.0-usb-0:2.3:1.0-video-index0";
