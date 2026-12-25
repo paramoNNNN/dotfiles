@@ -36,7 +36,7 @@ let
 
     printf '==> Building paranas system closure on %s (%s)\n' "$(uname -n)" "$flake_dir" >&2
     toplevel=$(nix build --impure --no-link --print-out-paths ".#nixosConfigurations.paranas.config.system.build.toplevel")
-    if [[ "$toplevel" != /nix/store/* ]]; then
+    if [[ ! "$toplevel" =~ ^/nix/store/[A-Za-z0-9._+-]+$ ]]; then
       printf 'Unexpected build output: %s\n' "$toplevel" >&2
       exit 1
     fi
@@ -55,11 +55,11 @@ let
 
     printf '==> Activating (%s) on %s\n' "$action" "$target" >&2
     if [[ "$action" == "test" ]]; then
-      # shellcheck disable=SC2016
-      ssh -t "$target" -- sh -euc 'sudo "$1/bin/switch-to-configuration" test' _ "$toplevel"
+      # shellcheck disable=SC2029
+      ssh -t "$target" "sudo $toplevel/bin/switch-to-configuration test"
     else
-      # shellcheck disable=SC2016
-      ssh -t "$target" -- sh -euc 'sudo nix-env -p /nix/var/nix/profiles/system --set "$1" && sudo "$1/bin/switch-to-configuration" "$2"' _ "$toplevel" "$action"
+      # shellcheck disable=SC2029
+      ssh -t "$target" "sudo nix-env -p /nix/var/nix/profiles/system --set $toplevel && sudo $toplevel/bin/switch-to-configuration $action"
     fi
   '';
 

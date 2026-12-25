@@ -11,7 +11,6 @@
     ./vaultwarden.nix
     ./couchdb.nix
     ./tailscale.nix
-    ./rustdesk.nix
     ./immich.nix
     ./jellyfin.nix
     ./navidrome.nix
