@@ -16,7 +16,7 @@ in
   };
 
   systemd.services.activity-capture-album = {
-    description = "Add scanned activity captures to the Immich album";
+    description = "Add scanned activity captures to the Immich album and archive them";
     after = [ "immich-server.service" ];
     unitConfig.ConditionPathExists = albumConfig;
     serviceConfig = {
