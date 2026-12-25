@@ -29,8 +29,8 @@ let
     cd "$flake_dir"
 
     if (( pull )); then
-      printf '==> Updating %s via git pull --ff-only\n' "$flake_dir" >&2
-      git pull --ff-only
+      printf '==> Updating %s via git pull --no-rebase --ff-only\n' "$flake_dir" >&2
+      git pull --no-rebase --ff-only
     fi
 
     printf '==> Building paranas system closure on %s (%s)\n' "$(uname -n)" "$flake_dir" >&2
