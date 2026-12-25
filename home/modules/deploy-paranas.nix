@@ -13,6 +13,7 @@ let
     # Expand leading ~ when passed from another host.
     if [[ "$flake_dir" == "~" ]]; then
       flake_dir="$HOME"
+    # shellcheck disable=SC2088
     elif [[ "$flake_dir" == "~/"* ]]; then
       flake_dir="$HOME/''${flake_dir#\~/}"
     fi
@@ -139,7 +140,7 @@ let
     + (
       if isBuilder then
         ''
-          unset builder
+          : "$builder"
           ${remoteRunner}
         ''
       else
