@@ -11,9 +11,9 @@ let
     set -euo pipefail
 
     # Expand leading ~ when passed from another host.
+    # shellcheck disable=SC2088
     if [[ "$flake_dir" == "~" ]]; then
       flake_dir="$HOME"
-    # shellcheck disable=SC2088
     elif [[ "$flake_dir" == "~/"* ]]; then
       flake_dir="$HOME/''${flake_dir#\~/}"
     fi
