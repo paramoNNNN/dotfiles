@@ -3,6 +3,7 @@
   imports = [
     ../modules/aerospace.nix
     ../modules/activity-capture
+    ../modules/deploy-paranas.nix
     ../modules/common.nix
     ../modules/programs/obsidian.nix
   ];

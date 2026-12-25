@@ -7,6 +7,7 @@
     ../modules/calendar.nix
     ../modules/room-monitor
     ../modules/activity-capture
+    ../modules/deploy-paranas.nix
     ../modules/memory-pressure.nix
     ../modules/dms.nix
     ../modules/hyprland/hyprland.nix
