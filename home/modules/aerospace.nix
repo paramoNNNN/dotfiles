@@ -1,9 +1,13 @@
 {
+  config,
   inputs,
+  lib,
   pkgs,
   ...
 }:
 let
+  appPath = "${config.home.homeDirectory}/Applications/AerospaceSwipe.app";
+  plistPath = "${config.home.homeDirectory}/Library/LaunchAgents/com.acsandmann.swipe.plist";
   aerospace-swipe = pkgs.stdenv.mkDerivation {
     pname = "aerospace-swipe";
     version = "unstable";
@@ -27,6 +31,17 @@ let
       runHook postInstall
     '';
   };
+  installSwipeApp = pkgs.writeShellApplication {
+    name = "aerospace-swipe-install";
+    text = ''
+      exec ${pkgs.python3}/bin/python3 ${./aerospace-swipe-install.py} \
+        ${lib.escapeShellArg "${aerospace-swipe}/Applications/AerospaceSwipe.app"} \
+        ${lib.escapeShellArg appPath} \
+        ${lib.escapeShellArg "${inputs.aerospace-swipe}/accessibility.entitlements"} \
+        ${lib.escapeShellArg "${pkgs.openssl}/bin/openssl"} \
+        ${lib.escapeShellArg plistPath}
+    '';
+  };
 in
 {
   # Homebrew owns the app; Home Manager owns its canonical configuration.
@@ -41,18 +56,15 @@ in
     wrap_around = false;
   };
 
-  launchd.agents.aerospace-swipe = {
-    enable = true;
-    config = {
-      ProgramArguments = [
-        "${aerospace-swipe}/Applications/AerospaceSwipe.app/Contents/MacOS/AerospaceSwipe"
-      ];
-      KeepAlive = true;
-      RunAtLoad = true;
-      LimitLoadToSessionType = "Aqua";
-      ProcessType = "Interactive";
-      StandardOutPath = "/tmp/aerospace-swipe.out";
-      StandardErrorPath = "/tmp/aerospace-swipe.err";
-    };
-  };
+  # Home Manager's launchd module wraps commands in /bin/sh and points into
+  # /nix/store, which breaks macOS Accessibility permissions on every rebuild.
+  launchd.agents.aerospace-swipe.enable = false;
+
+  home.activation.installAerospaceSwipeApp =
+    lib.hm.dag.entryAfter [ "setupLaunchAgents" "writeBoundary" ]
+      ''
+        if [[ -z "''${DRY_RUN_CMD:-}" ]]; then
+          run ${installSwipeApp}/bin/aerospace-swipe-install
+        fi
+      '';
 }
