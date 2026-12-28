@@ -88,3 +88,8 @@ run = 'layout floating'
 [[on-window-detected]]
 if.app-id = 'com.apple.calculator'
 run = 'layout floating'
+
+[[on-window-detected]]
+if.app-name-regex-substring = '^mpv$'
+if.window-title-regex-substring = '^Camera$'
+run = 'layout floating'

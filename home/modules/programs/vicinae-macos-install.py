@@ -123,6 +123,8 @@ def make_writable(root: Path) -> None:
 
 def compute_stamp(source: Path, env: dict[str, str]) -> str:
     digest = hashlib.sha256()
+    digest.update(Path(__file__).read_bytes())
+    digest.update(b"\0")
     digest.update(str(source.resolve()).encode())
     for key in sorted(env):
         digest.update(f"\0{key}={env[key]}".encode())
@@ -169,6 +171,11 @@ def install_app(source: Path, destination: Path, env: dict[str, str], openssl: s
         with info_plist.open("rb") as stream:
             plist_data = plistlib.load(stream)
         plist_data["LSEnvironment"] = env
+        plist_data.setdefault(
+            "NSCameraUsageDescription",
+            "Vicinae script commands can open your camera for a quick preview.",
+        )
+        plist_data.setdefault("NSCameraUseContinuityCameraDeviceType", True)
         with info_plist.open("wb") as stream:
             plistlib.dump(plist_data, stream)
 

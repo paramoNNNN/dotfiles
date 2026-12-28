@@ -256,3 +256,11 @@ hl.window_rule({
 	match = { class = "^org\\.gnome\\.Loupe$" },
 	float = true,
 })
+
+hl.window_rule({
+	name = "vicinae-camera",
+	match = { class = "^vicinae-camera$" },
+	float = true,
+	pin = true,
+	center = true,
+})
