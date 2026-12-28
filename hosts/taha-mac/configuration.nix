@@ -31,6 +31,7 @@
     };
     users.${userConfig.name}.imports = [
       inputs.stylix.homeModules.stylix
+      inputs.vicinae.homeManagerModules.default
       ../../home/taha/taha-mac.nix
     ];
   };

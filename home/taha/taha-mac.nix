@@ -6,6 +6,7 @@
     ../modules/deploy-paranas.nix
     ../modules/common.nix
     ../modules/programs/obsidian.nix
+    ../modules/programs/vicinae.nix
   ];
 
   programs.home-manager.enable = true;
