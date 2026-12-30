@@ -1,7 +1,14 @@
 { pkgs, ... }:
 let
   displayOff = pkgs.writeShellScript "locked-screen-off" ''
-    exec ${pkgs.hyprland}/bin/hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })'
+    # Keep the virtual output available to Sunshine at the lock screen.
+    exec ${pkgs.hyprland}/bin/hyprctl eval '
+      for _, monitor in ipairs(hl.get_monitors()) do
+        if monitor.name ~= "SUNSHINE" then
+          hl.dispatch(hl.dsp.dpms({ monitor = monitor.name, action = "disable" }))
+        end
+      end
+    '
   '';
   displayOn = pkgs.writeShellScript "locked-screen-wake" ''
     exec ${pkgs.hyprland}/bin/hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })'

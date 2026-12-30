@@ -12,6 +12,46 @@ hl.monitor({
 	scale = 1.25,
 })
 
+local sunshineOutput = "SUNSHINE"
+hl.monitor({
+	output = sunshineOutput,
+	mode = "1920x1080@60",
+	position = "auto",
+	scale = 1,
+})
+
+local outputCheckPending = false
+local function checkSunshineOutput()
+	if outputCheckPending then
+		return
+	end
+
+	-- Let Hyprland finish adding or removing monitors before checking the layout.
+	outputCheckPending = true
+	hl.timer(function()
+		outputCheckPending = false
+		local hasOutput = false
+		local hasSunshineOutput = false
+		for _, monitor in ipairs(hl.get_monitors()) do
+			if monitor.name == sunshineOutput then
+				hasSunshineOutput = true
+			elseif monitor.name ~= "FALLBACK" then
+				-- Hyprland's internal fallback is invisible to Wayland capture.
+				hasOutput = true
+			end
+		end
+		if not hasOutput and not hasSunshineOutput then
+			hl.exec_cmd("hyprctl output create headless " .. sunshineOutput)
+		elseif hasOutput and hasSunshineOutput then
+			hl.exec_cmd("hyprctl output remove " .. sunshineOutput)
+		end
+	end, { timeout = 100, type = "oneshot" })
+end
+
+hl.on("hyprland.start", checkSunshineOutput)
+hl.on("config.reloaded", checkSunshineOutput)
+hl.on("monitor.layout_changed", checkSunshineOutput)
+
 hl.config({
 	render = {
 		cm_auto_hdr = 0,
